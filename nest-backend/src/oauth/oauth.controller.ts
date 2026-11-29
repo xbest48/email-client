@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { OAuthService } from './oauth.service';
+import { buildIssuer } from './oauth-issuer';
 
 interface AuthorizeQuery {
   response_type?: string;
@@ -30,12 +31,6 @@ interface TokenBody {
   client_id?: string;
   client_secret?: string;
   code_verifier?: string;
-}
-
-function buildIssuer(req: Request): string {
-  const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'https';
-  const host = req.headers['x-forwarded-host'] || req.headers['host'];
-  return `${proto}://${host}`;
 }
 
 @Controller('.well-known')
@@ -60,8 +55,12 @@ export class OAuthMetadataController {
     };
   }
 
-  /** RFC 9728 — Protected Resource Metadata (used by MCP clients). */
-  @Get('oauth-protected-resource')
+  /**
+   * RFC 9728 — Protected Resource Metadata (used by MCP clients). The
+   * path-suffixed form is the one RFC 9728 §3.1 derives from the resource URL
+   * (/api/mcp); MCP clients try it before the root form.
+   */
+  @Get(['oauth-protected-resource', 'oauth-protected-resource/api/mcp'])
   @Header('Cache-Control', 'public, max-age=3600')
   protectedResource(@Req() req: Request) {
     const issuer = buildIssuer(req);

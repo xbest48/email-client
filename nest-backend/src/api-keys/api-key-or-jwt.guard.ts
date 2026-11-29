@@ -1,7 +1,8 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ApiKeysService } from './api-keys.service';
+import { protectedResourceMetadataUrl } from '../oauth/oauth-issuer';
 
 /**
  * Accepts either:
@@ -21,6 +22,25 @@ export class ApiKeyOrJwtGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    try {
+      return await this.authenticate(context);
+    } catch (err) {
+      if (err instanceof UnauthorizedException) {
+        // MCP authorization spec: a 401 MUST point to the protected resource
+        // metadata, otherwise Claude can't discover the OAuth server to
+        // (re)connect, e.g. once a session token has expired.
+        const req = context.switchToHttp().getRequest<Request>();
+        const res = context.switchToHttp().getResponse<Response>();
+        res.setHeader(
+          'WWW-Authenticate',
+          `Bearer resource_metadata="${protectedResourceMetadataUrl(req)}"`,
+        );
+      }
+      throw err;
+    }
+  }
+
+  private async authenticate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<
       Request & { user?: { id: string }; mcpAccountId?: string; authMethod?: 'apikey' | 'jwt' }
     >();
