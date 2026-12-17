@@ -61,7 +61,7 @@ export class OAuthMetadataController {
   }
 
   /** RFC 9728 — Protected Resource Metadata (used by MCP clients). */
-  @Get('oauth-protected-resource')
+  @Get(['oauth-protected-resource', 'oauth-protected-resource/api/mcp'])
   @Header('Cache-Control', 'public, max-age=3600')
   protectedResource(@Req() req: Request) {
     const issuer = buildIssuer(req);

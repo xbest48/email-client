@@ -1,5 +1,5 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ApiKeysService } from './api-keys.service';
 
@@ -21,6 +21,26 @@ export class ApiKeyOrJwtGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    try {
+      return await this.authenticate(context);
+    } catch (err) {
+      if (err instanceof UnauthorizedException) {
+        // RFC 9728 §5.1: tell MCP clients (Claude) where to discover the
+        // authorization server so they can start the OAuth flow.
+        const req = context.switchToHttp().getRequest<Request>();
+        const res = context.switchToHttp().getResponse<Response>();
+        const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'https';
+        const host = req.headers['x-forwarded-host'] || req.headers['host'];
+        res.setHeader(
+          'WWW-Authenticate',
+          `Bearer resource_metadata="${proto}://${host}/.well-known/oauth-protected-resource"`,
+        );
+      }
+      throw err;
+    }
+  }
+
+  private async authenticate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<
       Request & { user?: { id: string }; mcpAccountId?: string; authMethod?: 'apikey' | 'jwt' }
     >();
